@@ -19,8 +19,10 @@
 //   - CMissionMgr::FinishStartGameFromLevel sends kFearIAStart between MID_START_GAME (where the
 //     server clears its flag) and MID_START_LEVEL, so the server refuses saves from the first
 //     moment of the load: no reload save, checkpoint or quick save is written during a run.
-//   - The first time play starts the client sets the HUD clock to 900 s and sends kFearIABegin;
-//     the server clears its statistics and stamps the start time.
+//   - The first time play starts with the player in the world, the client sends kFearIABegin;
+//     the server clears its statistics, stamps the start time and answers with kFearIAClock,
+//     the run's end in its game time, which the client sets the HUD clock to. The clock and
+//     the server's count of the run then start from the same moment.
 //   - The map's exitlevel reaches FearIAServerExitLevel, which ends the run as completed and
 //     sends the summary. A mission failure (the player's death included) reaches
 //     FearIAClientMissionFailed, which asks the server with kFearIAFailed for the summary of a
@@ -51,6 +53,7 @@ enum FearIAMsg
 	kFearIABegin,		// client to server, when play starts: nothing
 	kFearIAFailed,		// client to server, on a mission failure: nothing
 	kFearIASummary,		// server to client: a FearIASummary, see FearIAWriteSummary
+	kFearIAClock,		// server to client, on kFearIABegin: double, the run's end in game time
 };
 
 // A finished run, as the server sends it. In the message, in this order: bool completed, float

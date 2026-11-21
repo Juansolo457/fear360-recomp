@@ -5,7 +5,9 @@
 // fear_ia_screens.cpp.
 //
 // The clock is the HUD's main timer (CHUDTimerMain, the multiplayer round clock), set to end
-// 900 s of game time after play first starts. Game time is the simulation's, which is what the
+// 900 s of game time after play first starts. The server says when that is (kFearIAClock), as
+// DisplayTimer::UpdateClients does for a timer: the client's own game time is the last update's
+// and is still behind the server's when play starts, which would take seconds off. Game time is the simulation's, which is what the
 // server measures the run with, so the clock and "Time remaining" agree; it also means the
 // clock slows with slow-mo, as everything on that timer does. At zero the PC's timer stops
 // drawing where the 360's turns red; the run goes on either way.
@@ -48,6 +50,7 @@ namespace
 	bool g_bActive = false;		// a run is loading, being played or summed up
 	bool g_bBegun = false;		// play has started: the clock is set, the server is counting
 	bool g_bFailed = false;		// the mission failed and the summary was asked for
+	bool g_bSummary = false;	// this run's summary arrived; a second one is ignored
 	double g_fFailedTime = 0.0;
 	int g_nMap = 0;
 
@@ -215,6 +218,7 @@ void FearIAClear()
 	g_bActive = false;
 	g_bBegun = false;
 	g_bFailed = false;
+	g_bSummary = false;
 }
 
 const FearIASummary& FearIAClientSummary()
@@ -259,6 +263,7 @@ void FearIAClientStartingNewGame()
 	g_bPending = false;
 	g_bBegun = false;
 	g_bFailed = false;
+	g_bSummary = false;
 }
 
 void FearIAClientStartLevel()
@@ -269,12 +274,12 @@ void FearIAClientStartLevel()
 
 void FearIAClientPlaying()
 {
-	// The first time the game goes to the playing state after the level loaded.
-	if (!g_bActive || g_bBegun || !g_pLTClient->IsConnected())
+	// The first time the game goes to the playing state with the player in the world. On Retry
+	// the client is still connected to the old server until the new one starts, so being
+	// connected isn't enough. The clock is set when the server answers (kFearIAClock).
+	if (!g_bActive || g_bBegun || !g_pLTClient->IsConnected() || !g_pPlayerMgr->IsPlayerInWorld())
 		return;
 	g_bBegun = true;
-	if (g_pMainTimer)
-		g_pMainTimer->SetTime(g_pLTClient->GetGameTime() + (double)fearpc::kInstantActionSeconds, false);
 	SendIA(kFearIABegin, false);
 }
 
@@ -301,7 +306,17 @@ bool FearIAClientMissionFailed()
 
 void FearIAClientOnMessage(ILTMessage_Read* pMsg)
 {
-	if (!pMsg || pMsg->Readuint8() != kFearIASummary)
+	if (!pMsg)
+		return;
+	const uint8 nId = pMsg->Readuint8();
+	if (nId == kFearIAClock)
+	{
+		const double fEnd = pMsg->Readdouble();
+		if (g_bActive && g_bBegun && !g_bSummary && g_pMainTimer)
+			g_pMainTimer->SetTime(fEnd, false);
+		return;
+	}
+	if (nId != kFearIASummary)
 		return;
 
 	FearIASummary s = {};
@@ -325,8 +340,11 @@ void FearIAClientOnMessage(ILTMessage_Read* pMsg)
 			s.aCombos[s.nCombos++] = nCombo;
 	}
 
-	if (!g_bActive)
+	// One summary a run: a failure just after the map was completed sends the completed run's
+	// summary again, and taking it twice would lose the new best and switch screens twice.
+	if (!g_bActive || g_bSummary)
 		return;
+	g_bSummary = true;
 	g_bFailed = false;
 	g_Summary = s;
 	Derive(s);

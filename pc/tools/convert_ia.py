@@ -96,7 +96,10 @@ def refuse_tracked(out):
     """Stops if `out` is inside a git work tree and not ignored there."""
     probe = os.path.abspath(out)
     while not os.path.isdir(probe):
-        probe = os.path.dirname(probe)
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            sys.exit(f'{out}: neither this folder nor any above it exists (no such drive?)')
+        probe = parent
     try:
         top = subprocess.run(['git', '-C', probe, 'rev-parse', '--show-toplevel'],
                              capture_output=True, text=True)

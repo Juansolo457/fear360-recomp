@@ -78,6 +78,8 @@ target_link_libraries(Game_ClientShell PRIVATE fearpc_core)
 target_sources(Game_ClientShell PRIVATE src/fear_ia_client.cpp src/fear_ia_screens.cpp)
 target_sources(Game_ServerShell PRIVATE src/fear_ia_server.cpp)
 target_include_directories(Game_ServerShell PRIVATE src)
+# The server sends the HUD clock the run's end, which needs the run's length from pc/core.
+target_link_libraries(Game_ServerShell PRIVATE fearpc_core_logic)
 target_compile_definitions(Game_ClientShell PRIVATE FEAR_PC_IA)
 target_compile_definitions(Game_ServerShell PRIVATE FEAR_PC_IA)
 

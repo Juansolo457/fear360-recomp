@@ -27,6 +27,7 @@
 #include "PlayerInventory.h"
 #include "PlayerObj.h"
 #include "WeaponDB.h"
+#include "fearpc/instant_action.h"
 
 namespace
 {
@@ -44,6 +45,7 @@ namespace
 		bool	bMode;			// Instant Action: no saving
 		bool	bRunning;		// between kFearIABegin and the end: the statistics count
 		bool	bEnded;			// the summary is final
+		bool	bSent;			// the summary was sent: once a run
 		uint8	nMap;
 		double	fStart;			// simulation time
 		double	fEnd;
@@ -145,11 +147,28 @@ namespace
 		}
 	}
 
-	void SendSummary()
+	// The run's end in game time to the client's HUD clock, from the same start the summary's
+	// time is measured from.
+	void SendClock()
 	{
 		CPlayerObj* pPlayer = Player();
 		if (!pPlayer || !pPlayer->GetClient())
 			return;
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_INSTANT_ACTION);
+		cMsg.Writeuint8(kFearIAClock);
+		cMsg.Writedouble(g_Run.fStart + (double)fearpc::kInstantActionSeconds);
+		g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
+	}
+
+	void SendSummary()
+	{
+		if (g_Run.bSent)
+			return;
+		CPlayerObj* pPlayer = Player();
+		if (!pPlayer || !pPlayer->GetClient())
+			return;
+		g_Run.bSent = true;
 		const FearIASummary& s = g_Run.summary;
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_INSTANT_ACTION);
@@ -183,6 +202,7 @@ void FearIAServerStartGame()
 	g_Run.bMode = false;
 	g_Run.bRunning = false;
 	g_Run.bEnded = false;
+	g_Run.bSent = false;
 }
 
 void FearIAServerOnMessage(ILTMessage_Read* pMsg)
@@ -202,6 +222,7 @@ void FearIAServerOnMessage(ILTMessage_Read* pMsg)
 			ResetRun();
 			g_Run.bRunning = true;
 			g_Run.fStart = Now();
+			SendClock();
 		}
 		break;
 	case kFearIAFailed:
